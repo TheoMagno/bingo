@@ -34,7 +34,7 @@ async function readTicket(file){
   if(new Set(found).size!==15)throw new Error("A leitura encontrou números repetidos. Tenta uma fotografia mais nítida.");
   if(next.some(row=>row.filter(n=>n!==null).length!==5))throw new Error("A leitura não encontrou exatamente cinco números em cada linha.");
   for(let r=0;r<3;r++)for(let c=0;c<9;c++){const n=next[r][c];if(n!==null&&Math.floor((n-1)/10)!==c)throw new Error("O número "+n+" foi lido na coluna errada. Confirma o enquadramento da cartela.")}
-  rows=next;marked.clear();announced.clear();save();render();status.textContent="Cartela lida! Foram reconhecidos os 15 números. Confere a cartela antes de começar.";
+  rows=next;marked.clear();announced.clear();save();render();status.textContent="Cartela lida! Foram reconhecidos os 15 números. Confere a cartela antes de começar.";alert("Arquivo lido corretamente! Os 15 números foram reconhecidos e a cartela foi atualizada.");
  }catch(err){status.textContent=err.message||"Não foi possível ler a cartela. Tenta outra fotografia."}
  finally{if(worker)await worker.terminate().catch(()=>{})}
 }
