@@ -13,29 +13,58 @@ function speak(t){if(!window.speechSynthesis)return;queue.push(t);if(!speaking)n
 function render(){let card=$("card");card.innerHTML="";rows.forEach(row=>row.forEach(n=>{let b=document.createElement("button");b.className="cell"+(n===null?" empty":"")+(marked.has(n)?" marked":"");b.textContent=n??"";b.disabled=n===null;if(n!==null){b.setAttribute("aria-label",n);b.onclick=()=>toggle(n)}card.append(b)}));$("count").textContent=marked.size+" de 15 números marcados";let s=conditions();$("notices").innerHTML="";labels.forEach(([k,l])=>{let line=document.createElement("div");line.className="notice";let left=document.createElement("div"),status=document.createElement("div");status.className="status "+(others[k]?"other":s[k]?"done":"");status.textContent=others[k]?"JÁ FIZERAM!":s[k]?"CONSEGUISTE!":"Pendente";let strong=document.createElement("strong");strong.textContent=l;left.append(strong,status);let btn=document.createElement("button");btn.textContent=others[k]?"Desmarcar outro":"Já fizeram";btn.onclick=()=>{others[k]=!others[k];save();render()};line.append(left,btn);$("notices").append(line)})}
 function toggle(n){marked.has(n)?marked.delete(n):marked.add(n);let s=conditions();for(let [k,t] of [["duque","DUQUE COLADINHO!"],["ponta","DUQUE DE PONTA!"],["cachorro","CACHORRINHO!"],["bingo","BINGOOOO!"]]){if(s[k]&&!announced.has(k)&&!others[k]){announced.add(k);speak(t)}if(!s[k])announced.delete(k)}save();render()}
 function prepareImage(file){
- return new Promise((resolve,reject)=>{const img=new Image(),url=URL.createObjectURL(file);img.onload=()=>{try{const scale=Math.min(2.5,2600/Math.max(img.naturalWidth,img.naturalHeight));const cv=document.createElement("canvas");cv.width=Math.round(img.naturalWidth*scale);cv.height=Math.round(img.naturalHeight*scale);const cx=cv.getContext("2d",{willReadFrequently:true});cx.drawImage(img,0,0,cv.width,cv.height);const im=cx.getImageData(0,0,cv.width,cv.height),p=im.data;for(let i=0;i<p.length;i+=4){const g=.299*p[i]+.587*p[i+1]+.114*p[i+2],v=Math.max(0,Math.min(255,(g-125)*1.6+125));p[i]=p[i+1]=p[i+2]=v}cx.putImageData(im,0,0);URL.revokeObjectURL(url);resolve(cv)}catch(e){URL.revokeObjectURL(url);reject(e)}};img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error("Não consegui abrir a fotografia."))};img.src=url})
+ return new Promise((resolve,reject)=>{const img=new Image(),url=URL.createObjectURL(file);img.onload=()=>{try{
+  const scale=Math.min(3,3200/Math.max(img.naturalWidth,img.naturalHeight)),w=Math.round(img.naturalWidth*scale),h=Math.round(img.naturalHeight*scale);
+  const base=document.createElement("canvas");base.width=w;base.height=h;const c=base.getContext("2d",{willReadFrequently:true});c.drawImage(img,0,0,w,h);
+  const src=c.getImageData(0,0,w,h),gray=new Uint8ClampedArray(w*h),hist=new Array(256).fill(0);
+  for(let i=0,j=0;i<src.data.length;i+=4,j++){const v=Math.round(.299*src.data[i]+.587*src.data[i+1]+.114*src.data[i+2]);gray[j]=v;hist[v]++}
+  let sum=0,total=w*h;for(let i=0;i<256;i++)sum+=i*hist[i];let sumB=0,wB=0,best=-1,threshold=150;
+  for(let i=0;i<256;i++){wB+=hist[i];if(!wB)continue;const wF=total-wB;if(!wF)break;sumB+=i*hist[i];const between=wB*wF*Math.pow(sumB/wB-(sum-sumB)/wF,2);if(between>best){best=between;threshold=i}}
+  const make=(mode)=>{const cv=document.createElement("canvas");cv.width=w;cv.height=h;const cx=cv.getContext("2d");const out=cx.createImageData(w,h);for(let j=0;j<gray.length;j++){let v=gray[j];if(mode==="contrast")v=Math.max(0,Math.min(255,(v-128)*1.8+128));else if(mode==="otsu")v=v>threshold?255:0;else if(mode==="fixed")v=v>160?255:0;const k=j*4;out.data[k]=out.data[k+1]=out.data[k+2]=v;out.data[k+3]=255}cx.putImageData(out,0,0);return cv};
+  URL.revokeObjectURL(url);resolve([make("contrast"),make("otsu"),make("fixed")]);
+ }catch(e){URL.revokeObjectURL(url);reject(e)}};img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error("Não consegui abrir a fotografia."))};img.src=url})
 }
-function groupIntoRows(words){
- let centers=[Math.min(...words.map(w=>w.y)),words.reduce((s,w)=>s+w.y,0)/words.length,Math.max(...words.map(w=>w.y))];
- for(let k=0;k<30;k++){const buckets=[[],[],[]];words.forEach(w=>{let j=0;for(let i=1;i<3;i++)if(Math.abs(w.y-centers[i])<Math.abs(w.y-centers[j]))j=i;buckets[j].push(w)});if(buckets.some(b=>!b.length))return null;const nc=buckets.map(g=>g.reduce((s,w)=>s+w.y,0)/g.length);if(nc.every((v,i)=>Math.abs(v-centers[i])<.5)){centers=nc;break}centers=nc}
- return words.map(w=>({...w,row:centers.reduce((best,v,i)=>Math.abs(w.y-v)<Math.abs(w.y-centers[best])?i:best,0)})).sort((a,b)=>a.row-b.row||a.x-b.x)
+function clusterReadings(readings){
+ const clusters=[];
+ for(const w of readings.sort((a,b)=>b.confidence-a.confidence)){
+  let found=clusters.find(g=>Math.hypot(g.x-w.x,g.y-w.y)<Math.max(28,w.height*.7));
+  if(!found){found={x:w.x,y:w.y,height:w.height,items:[]};clusters.push(found)}
+  found.items.push(w);found.x=found.items.reduce((s,v)=>s+v.x,0)/found.items.length;found.y=found.items.reduce((s,v)=>s+v.y,0)/found.items.length;found.height=Math.max(found.height,w.height);
+ }
+ return clusters.map(g=>{const counts=new Map();for(const v of g.items){const old=counts.get(v.n)||{count:0,confidence:0};old.count++;old.confidence+=v.confidence;counts.set(v.n,old)}const ranked=[...counts.entries()].sort((a,b)=>b[1].count-a[1].count||b[1].confidence-a[1].confidence);return {...g,n:ranked[0][0],votes:ranked[0][1].count,confidence:ranked[0][1].confidence/ranked[0][1].count,alternatives:ranked.length>1?ranked[1][1].count:0}});
 }
 async function readTicket(file){
  const status=$("photoStatus");status.textContent="A preparar a fotografia…";let worker;
  try{
   if(!window.Tesseract)throw new Error("Não foi possível carregar o reconhecedor. Verifica a ligação à internet.");
-  const image=await prepareImage(file);
-  worker=await Tesseract.createWorker("eng",1,{logger:m=>{if(m.status==="recognizing text")status.textContent="A reconhecer os números… "+Math.round((m.progress||0)*100)+"%"}});
-  await worker.setParameters({tessedit_char_whitelist:"0123456789",tessedit_pageseg_mode:Tesseract.PSM.SPARSE_TEXT});
-  const result=await worker.recognize(image);
-  const words=(result.data.words||[]).map(w=>({text:(w.text||"").replace(/[^0-9]/g,""),x:(w.bbox.x0+w.bbox.x1)/2,y:(w.bbox.y0+w.bbox.y1)/2,confidence:w.confidence||0})).filter(w=>/^([1-9]|[1-8][0-9]|90)$/.test(w.text)&&w.confidence>=35);
-  const unique=[];for(const w of words){const n=Number(w.text);if(!unique.some(q=>q.n===n&&Math.abs(q.x-w.x)<20&&Math.abs(q.y-w.y)<20))unique.push({...w,n})}
-  if(unique.length!==15)throw new Error("Foram reconhecidos "+unique.length+" números com confiança suficiente. Preciso de 15. Tenta uma foto mais próxima, nítida e tirada de frente.");
-  const ordered=groupIntoRows(unique);if(!ordered)throw new Error("Não consegui identificar as três linhas. Tira a fotografia de frente, com a cartela inteira.");
-  const groups=[0,1,2].map(r=>ordered.filter(w=>w.row===r));if(groups.some(g=>g.length!==5))throw new Error("Não consegui separar cinco números em cada linha. Evita sombras e enquadra a cartela inteira.");
+  const images=await prepareImage(file);worker=await Tesseract.createWorker("eng",1,{logger:m=>{if(m.status==="recognizing text")status.textContent="A analisar a fotografia… "+Math.round((m.progress||0)*100)+"%"}});
+  const readings=[];
+  const modes=[Tesseract.PSM.SPARSE_TEXT,Tesseract.PSM.AUTO,Tesseract.PSM.SINGLE_BLOCK];
+  for(let i=0;i<images.length;i++)for(let j=0;j<modes.length;j++){
+   await worker.setParameters({tessedit_char_whitelist:"0123456789",tessedit_pageseg_mode:modes[j],preserve_interword_spaces:"1"});
+   const result=await worker.recognize(images[i]);
+   for(const w of (result.data.words||[])){
+    const raw=(w.text||"").replace(/[^0-9]/g,""),n=Number(raw);
+    if(/^([1-9]|[1-8][0-9]|90)$/.test(raw)&&(w.confidence||0)>=25){
+     readings.push({n,x:(w.bbox.x0+w.bbox.x1)/2,y:(w.bbox.y0+w.bbox.y1)/2,height:w.bbox.y1-w.bbox.y0,confidence:w.confidence||0});
+    }
+   }
+  }
+  const candidates=clusterReadings(readings).filter(g=>g.confidence>=25);
+  if(candidates.length!==15)throw new Error("A leitura encontrou "+candidates.length+" posições possíveis em vez de 15. Tenta uma fotografia mais próxima, nítida e tirada de frente.");
+  const ordered=[...candidates].sort((a,b)=>a.y-b.y||a.x-b.x),groups=[ordered.slice(0,5),ordered.slice(5,10),ordered.slice(10,15)];
+  if(groups.some(g=>g.length!==5))throw new Error("Não consegui separar as três linhas da cartela.");
   const next=Array.from({length:3},()=>Array(9).fill(null)),used=new Set();
-  for(let r=0;r<3;r++)for(const w of groups[r]){const col=Math.floor((w.n-1)/10);if(col<0||col>8||next[r][col]!==null||used.has(w.n))throw new Error("Encontrei números repetidos ou incompatíveis com a coluna das dezenas. Tenta outra fotografia.");next[r][col]=w.n;used.add(w.n)}
-  rows=next;marked.clear();announced.clear();save();render();status.textContent="Cartela lida! Confere os números apresentados antes de começar.";
+  for(let r=0;r<3;r++){
+   const line=[...groups[r]].sort((a,b)=>a.x-b.x);let lastCol=-1;
+   for(const w of line){
+    const col=Math.floor((w.n-1)/10);
+    if(col<0||col>8||col<=lastCol||next[r][col]!==null||used.has(w.n))throw new Error("A leitura encontrou números repetidos ou fora da ordem das dezenas. Tenta uma fotografia frontal e com a cartela inteira.");
+    next[r][col]=w.n;used.add(w.n);lastCol=col;
+   }
+  }
+  if(used.size!==15||next.some(row=>row.filter(n=>n!==null).length!==5))throw new Error("A cartela não passou na validação. Nenhum número foi alterado.");
+  rows=next;marked.clear();announced.clear();save();render();status.textContent="Cartela lida! Confere os 15 números apresentados antes de começar.";
  }catch(err){status.textContent=err.message||"Não foi possível ler a cartela. Tenta outra fotografia."}
  finally{if(worker)await worker.terminate().catch(()=>{})}
 }
