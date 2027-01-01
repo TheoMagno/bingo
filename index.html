@@ -5,37 +5,39 @@
 </style></head><body><main><h1>BINGO</h1><section class="panel"><div class="grid" id="card"></div><p class="small" id="count" style="text-align:center">0 de 15 números marcados</p></section><section class="panel"><h2>Avisos</h2><div id="notices"></div></section><section class="panel"><div class="actions"><label class="primary camera-label" for="cameraPhoto">📷 Câmara</label><label class="primary camera-label gallery-label" for="galleryPhoto">🖼️ Galeria</label><button id="clear">Limpar números</button><button id="clearOthers">Limpar avisos dos outros</button></div><input id="cameraPhoto" type="file" accept="image/*" capture="environment" aria-label="Tirar fotografia com a câmara" hidden><input id="galleryPhoto" type="file" accept="image/*" aria-label="Escolher fotografia da galeria" hidden><p id="photoStatus" class="small" role="status" aria-live="polite"></p><p class="small">A fotografia é processada no próprio iPhone e não é apresentada no ecrã nem enviada para um servidor.</p></section><section class="panel"><h2>Voz dos avisos</h2><div class="voice-row"><select id="voice"><option value="">Voz predefinida</option></select><button id="test">Testar voz</button></div><p class="small">O som depende do volume multimédia e das vozes disponíveis no iPhone.</p></section></main>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script><script src="./audio/duque-coladinho.js"></script><script src="./audio/duque-de-ponta.js"></script><script src="./audio/cachorrinho.js"></script><script src="./audio/bingo.js"></script>
 <script>
-let rows=JSON.parse(localStorage.getItem("bingo-card")||"null")||[[3,null,14,null,25,38,null,79,null],[null,8,null,19,29,null,64,null,85],[null,null,17,27,null,49,60,null,90]], labels=[["duque","Duque coladinho"],["ponta","Duque de ponta"],["cachorro","Cachorrinho"],["bingo","Bingo"]];
+let rows=JSON.parse(localStorage.getItem("bingo-card")||"null")||[[3,14,25,38,null,null,null,79,null],[8,19,29,null,null,null,64,null,85],[null,17,27,null,49,60,null,null,90]], labels=[["duque","Duque coladinho"],["ponta","Duque de ponta"],["cachorro","Cachorrinho"],["bingo","Bingo"]];
 let marked=new Set(JSON.parse(localStorage.getItem("bingo-marked")||"[]")),others=JSON.parse(localStorage.getItem("bingo-others")||"{}"),announced=new Set(JSON.parse(localStorage.getItem("bingo-announced")||"[]")),queue=[],speaking=false,voices=[];
 const $=id=>document.getElementById(id);function save(){localStorage.setItem("bingo-card",JSON.stringify(rows));localStorage.setItem("bingo-marked",JSON.stringify([...marked]));localStorage.setItem("bingo-others",JSON.stringify(others));localStorage.setItem("bingo-announced",JSON.stringify([...announced]))}
-function conditions(){return{duque:[[42,58],[58,65],[33,49],[72,86],[53,69]].some(p=>p.every(n=>marked.has(n))),ponta:[[13,89,[42,58,65]],[15,86,[33,49,72]],[5,82,[26,53,69]]].some(([a,b,m])=>marked.has(a)&&marked.has(b)&&m.every(n=>!marked.has(n))),cachorro:marked.size>=5,bingo:marked.size===15}}
+function conditions(){const duque=rows.some(row=>row.some((n,c)=>n!==null&&c<8&&row[c+1]!==null&&marked.has(n)&&marked.has(row[c+1])));const ponta=rows.some(row=>{const ns=row.filter(n=>n!==null);return ns.length>=2&&marked.has(ns[0])&&marked.has(ns[ns.length-1])&&ns.slice(1,-1).every(n=>!marked.has(n))});return{duque,ponta,cachorro:marked.size>=5,bingo:marked.size===15}}
 function speak(t){if(!window.speechSynthesis)return;queue.push(t);if(!speaking)next()}function next(){if(!queue.length){speaking=false;return}speaking=true;let t=queue.shift(),fn=({"DUQUE COLADINHO!":window.playBingoDuqueColadinho,"DUQUE DE PONTA!":window.playBingoDuquePonta,"CACHORRINHO!":window.playBingoCachorrinho,"BINGOOOO!":window.playBingoBingo})[t];if(fn)fn($("voice").value,()=>next());else{let u=new SpeechSynthesisUtterance(t);u.lang="pt-BR";u.onend=u.onerror=next;speechSynthesis.speak(u)}}
 function render(){let card=$("card");card.innerHTML="";rows.forEach(row=>row.forEach(n=>{let b=document.createElement("button");b.className="cell"+(n===null?" empty":"")+(marked.has(n)?" marked":"");b.textContent=n??"";b.disabled=n===null;if(n!==null){b.setAttribute("aria-label",n);b.onclick=()=>toggle(n)}card.append(b)}));$("count").textContent=marked.size+" de 15 números marcados";let s=conditions();$("notices").innerHTML="";labels.forEach(([k,l])=>{let line=document.createElement("div");line.className="notice";let left=document.createElement("div"),status=document.createElement("div");status.className="status "+(others[k]?"other":s[k]?"done":"");status.textContent=others[k]?"JÁ FIZERAM!":s[k]?"CONSEGUISTE!":"Pendente";let strong=document.createElement("strong");strong.textContent=l;left.append(strong,status);let btn=document.createElement("button");btn.textContent=others[k]?"Desmarcar outro":"Já fizeram";btn.onclick=()=>{others[k]=!others[k];save();render()};line.append(left,btn);$("notices").append(line)})}
 function toggle(n){marked.has(n)?marked.delete(n):marked.add(n);let s=conditions();for(let [k,t] of [["duque","DUQUE COLADINHO!"],["ponta","DUQUE DE PONTA!"],["cachorro","CACHORRINHO!"],["bingo","BINGOOOO!"]]){if(s[k]&&!announced.has(k)&&!others[k]){announced.add(k);speak(t)}if(!s[k])announced.delete(k)}save();render()}
+function prepareImage(file){
+ return new Promise((resolve,reject)=>{const img=new Image(),url=URL.createObjectURL(file);img.onload=()=>{try{const scale=Math.min(2.5,2600/Math.max(img.naturalWidth,img.naturalHeight));const cv=document.createElement("canvas");cv.width=Math.round(img.naturalWidth*scale);cv.height=Math.round(img.naturalHeight*scale);const cx=cv.getContext("2d",{willReadFrequently:true});cx.drawImage(img,0,0,cv.width,cv.height);const im=cx.getImageData(0,0,cv.width,cv.height),p=im.data;for(let i=0;i<p.length;i+=4){const g=.299*p[i]+.587*p[i+1]+.114*p[i+2],v=Math.max(0,Math.min(255,(g-125)*1.6+125));p[i]=p[i+1]=p[i+2]=v}cx.putImageData(im,0,0);URL.revokeObjectURL(url);resolve(cv)}catch(e){URL.revokeObjectURL(url);reject(e)}};img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error("Não consegui abrir a fotografia."))};img.src=url})
+}
+function groupIntoRows(words){
+ let centers=[Math.min(...words.map(w=>w.y)),words.reduce((s,w)=>s+w.y,0)/words.length,Math.max(...words.map(w=>w.y))];
+ for(let k=0;k<30;k++){const buckets=[[],[],[]];words.forEach(w=>{let j=0;for(let i=1;i<3;i++)if(Math.abs(w.y-centers[i])<Math.abs(w.y-centers[j]))j=i;buckets[j].push(w)});if(buckets.some(b=>!b.length))return null;const nc=buckets.map(g=>g.reduce((s,w)=>s+w.y,0)/g.length);if(nc.every((v,i)=>Math.abs(v-centers[i])<.5)){centers=nc;break}centers=nc}
+ return words.map(w=>({...w,row:centers.reduce((best,v,i)=>Math.abs(w.y-v)<Math.abs(w.y-centers[best])?i:best,0)})).sort((a,b)=>a.row-b.row||a.x-b.x)
+}
 async function readTicket(file){
- const status=$("photoStatus");status.textContent="A analisar a fotografia…";
+ const status=$("photoStatus");status.textContent="A preparar a fotografia…";let worker;
  try{
-  if(!window.Tesseract)throw new Error("Não foi possível carregar o reconhecedor de números. Verifica a ligação à internet e tenta novamente.");
-  const worker=await Tesseract.createWorker("eng",1,{logger:m=>{if(m.status==="recognizing text")status.textContent="A reconhecer os números… "+Math.round((m.progress||0)*100)+"%" }});
+  if(!window.Tesseract)throw new Error("Não foi possível carregar o reconhecedor. Verifica a ligação à internet.");
+  const image=await prepareImage(file);
+  worker=await Tesseract.createWorker("eng",1,{logger:m=>{if(m.status==="recognizing text")status.textContent="A reconhecer os números… "+Math.round((m.progress||0)*100)+"%"}});
   await worker.setParameters({tessedit_char_whitelist:"0123456789",tessedit_pageseg_mode:Tesseract.PSM.SPARSE_TEXT});
-  const result=await worker.recognize(file);
-  await worker.terminate();
-  const words=(result.data.words||[]).map(w=>({text:(w.text||"").trim(),x:(w.bbox.x0+w.bbox.x1)/2,y:(w.bbox.y0+w.bbox.y1)/2,confidence:w.confidence||0}))
-   .filter(w=>/^([1-9]|[1-8][0-9]|90)$/.test(w.text)&&w.confidence>=25);
-  const unique=[];for(const w of words){const n=Number(w.text);if(!unique.some(q=>q.n===n&&Math.abs(q.x-w.x)<14&&Math.abs(q.y-w.y)<14))unique.push({...w,n})}
-  if(unique.length!==15)throw new Error("Foram reconhecidos "+unique.length+" números. Preciso de 15. Tira outra fotografia de frente, com a cartela inteira e bem iluminada.");
-  const ordered=[...unique].sort((a,b)=>a.y-b.y||a.x-b.x);
-  const groups=[ordered.slice(0,5),ordered.slice(5,10),ordered.slice(10,15)];
-  if(groups.some(g=>g.length!==5))throw new Error("Não consegui separar os números em três linhas de cinco. Tira a fotografia de frente e enquadra apenas a cartela.");
+  const result=await worker.recognize(image);
+  const words=(result.data.words||[]).map(w=>({text:(w.text||"").replace(/[^0-9]/g,""),x:(w.bbox.x0+w.bbox.x1)/2,y:(w.bbox.y0+w.bbox.y1)/2,confidence:w.confidence||0})).filter(w=>/^([1-9]|[1-8][0-9]|90)$/.test(w.text)&&w.confidence>=35);
+  const unique=[];for(const w of words){const n=Number(w.text);if(!unique.some(q=>q.n===n&&Math.abs(q.x-w.x)<20&&Math.abs(q.y-w.y)<20))unique.push({...w,n})}
+  if(unique.length!==15)throw new Error("Foram reconhecidos "+unique.length+" números com confiança suficiente. Preciso de 15. Tenta uma foto mais próxima, nítida e tirada de frente.");
+  const ordered=groupIntoRows(unique);if(!ordered)throw new Error("Não consegui identificar as três linhas. Tira a fotografia de frente, com a cartela inteira.");
+  const groups=[0,1,2].map(r=>ordered.filter(w=>w.row===r));if(groups.some(g=>g.length!==5))throw new Error("Não consegui separar cinco números em cada linha. Evita sombras e enquadra a cartela inteira.");
   const next=Array.from({length:3},()=>Array(9).fill(null)),used=new Set();
-  for(let r=0;r<3;r++)for(const w of groups[r]){
-   const col=Math.floor((w.n-1)/10);
-   if(col<0||col>8||next[r][col]!==null||used.has(w.n))throw new Error("A leitura encontrou números repetidos na mesma dezena ou ficou ambígua. Tira outra fotografia mais nítida.");
-   next[r][col]=w.n;used.add(w.n);
-  }
-  if(used.size!==15)throw new Error("A leitura não encontrou 15 números diferentes.");
-  rows=next;marked.clear();announced.clear();save();render();status.textContent="Cartela atualizada com sucesso!"; 
+  for(let r=0;r<3;r++)for(const w of groups[r]){const col=Math.floor((w.n-1)/10);if(col<0||col>8||next[r][col]!==null||used.has(w.n))throw new Error("Encontrei números repetidos ou incompatíveis com a coluna das dezenas. Tenta outra fotografia.");next[r][col]=w.n;used.add(w.n)}
+  rows=next;marked.clear();announced.clear();save();render();status.textContent="Cartela lida! Confere os números apresentados antes de começar.";
  }catch(err){status.textContent=err.message||"Não foi possível ler a cartela. Tenta outra fotografia."}
+ finally{if(worker)await worker.terminate().catch(()=>{})}
 }
 ["cameraPhoto","galleryPhoto"].forEach(id=>{$(id).onchange=e=>{const f=e.target.files&&e.target.files[0];if(f)readTicket(f);e.target.value=""}});$("clear").onclick=()=>{marked.clear();announced.clear();save();render()};$("clearOthers").onclick=()=>{others={};save();render()};$("test").onclick=()=>speak("Teste de voz. BINGO!");function loadVoices(){voices=speechSynthesis.getVoices();let s=$("voice"),v=s.value;s.innerHTML='<option value="">Automática (Luciana pt-BR, se disponível)</option>';voices.forEach(x=>{let o=document.createElement("option");o.value=x.name;o.textContent=x.name+" ("+x.lang+")";s.append(o)});s.value=v}if(window.speechSynthesis){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}render();if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
 </script></body></html>
