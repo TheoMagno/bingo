@@ -84,7 +84,8 @@ function drawDetectedMarkers(image,result){const canvas=$("dotOverlay");canvas.w
  for(const p of result.points){const ok=!!(result.lattice&&result.lattice.x.some(x=>Math.abs(x-p.x)<image.width/9*.09)&&result.lattice.y.some(y=>Math.abs(y-p.y)<image.height/3*.09));if(ok)accepted++;ctx.beginPath();ctx.arc(p.x,p.y,Math.max(5,p.r+4),0,Math.PI*2);ctx.lineWidth=Math.max(2,image.width/900);ctx.strokeStyle=ok?"#27e58b":"#ffbd59";ctx.fillStyle=ok?"rgba(39,229,139,.14)":"rgba(255,189,89,.12)";ctx.fill();ctx.stroke()}
  return{accepted,candidates:result.points.length};
 }
-\nfunction makeCellVariants(image,x,y,w,h){
+
+function makeCellVariants(image,x,y,w,h){
  const margin=.09,sx=x+Math.round(w*margin),sy=y+Math.round(h*margin),sw=Math.max(1,w-2*Math.round(w*margin)),sh=Math.max(1,h-2*Math.round(h*margin));
  const base=document.createElement("canvas");base.width=480;base.height=560;
  const bc=base.getContext("2d",{willReadFrequently:true});bc.fillStyle="#fff";bc.fillRect(0,0,480,560);bc.imageSmoothingEnabled=true;bc.imageSmoothingQuality="high";bc.drawImage(image,sx,sy,sw,sh,0,0,480,560);
