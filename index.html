@@ -121,8 +121,8 @@ async function readTicket(file){
   const numbers=analysis.flat().filter(x=>x&&x.number!==undefined).map(x=>x.number);
   const duplicate=new Set(numbers).size!==numbers.length;
   const rowCounts=analysis.map(row=>row.filter(x=>x&&x.number!==undefined).length);
-  const valid=found.length===15&&!duplicate&&rowCounts.every(n=>n===5)&&analysis.every((row,r)=>row.every((item,c)=>!item||Math.floor((item.number-1)/10)===c));
   const uncertainCount=analysis.flat().filter(x=>x&&x.uncertain).length;
+  const valid=found.length===15&&!duplicate&&uncertainCount===0&&rowCounts.every(n=>n===5)&&analysis.every((row,r)=>row.every((item,c)=>!item||Math.floor((item.number-1)/10)===c));
   showAnalysis(analysis,details,"Foram identificados "+numbers.length+" candidatos em 27 posições; "+uncertainCount+" posição(ões) assinalada(s) como duvidosa(s).");
   if(!valid)throw new Error("A leitura ficou incompleta ou incerta ("+found.length+" números aceites; encontrados "+numbers.length+" candidatos). A cartela atual foi mantida. Consulta a análise no fim da página.");
   rows=next;marked.clear();announced.clear();save();render();status.textContent="Leitura concluída. Consulta a análise no fim da página para conferir os números.";alert("Cartela reconhecida! Confere os números apresentados na análise.");
