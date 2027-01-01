@@ -217,7 +217,7 @@ async function readTicket(file){
   const next=Array.from({length:3},()=>Array(9).fill(null)),found=[],modes=[7,13];
   for(let r=0;r<3;r++)for(let c=0;c<9;c++){
    const x0=Math.round(gridX[c]),x1=Math.round(gridX[c+1]),y0=Math.round(gridY[r]),y1=Math.round(gridY[r+1]);
-   const variants=makeCellVariants(image,x0,y0,x1-x0,y1-y0),scores=new Map();
+   const variants=makeCellVariants(cropped,x0,y0,x1-x0,y1-y0),scores=new Map();
    const signature=cellSignature(variants[0]);currentCellSignatures[r][c]=signature;const learned=findLearned(r,c,signature);
    if(learned){analysis[r][c]=learned.value===null?null:{number:learned.value,status:"reliable"};details.push({row:r,col:c,candidates:learned.value===null?[]:[{number:learned.value,score:100}],learned:true,manualEmpty:learned.value===null});if(learned.value!==null){next[r][c]=learned.value;found.push(learned.value)}continue;}
    for(const crop of variants)for(const psm of modes){
